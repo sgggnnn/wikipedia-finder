@@ -1,4 +1,4 @@
-import {Wiki,shortestPath,articleUrl,LimitError,languages} from './wiki.v3.js';
+import {Wiki,shortestPath,articleUrl,LimitError,languages} from './wiki.v4.js';
 const $=id=>document.getElementById(id);
 const escape=text=>String(text).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let controller,operation=0;
@@ -44,12 +44,15 @@ for(const name of ['start','end','target']){
 }
 
 $('load-ranking').onclick=async()=>{
- const {id,wiki}=begin('Chargement du classement…');
- try{const report=await wiki.ranking(count=>{if(id===operation&&$('progress'))$('progress').textContent=count.toLocaleString('fr-FR')+' articles récupérés…';});if(id!==operation)return;
+ const mode=$('ranking-kind').value;const rare=mode==='Lonelypages';const {id,wiki}=begin(rare?'Recherche des articles les plus rares…':'Chargement du classement…');
+ try{const report=await wiki.ranking(count=>{if(id===operation&&$('progress'))$('progress').textContent=count.toLocaleString('fr-FR')+' articles récupérés…';},mode);if(id!==operation)return;
  $('result').innerHTML='<h2>Classement des liens entrants</h2><p id="ranking-info"></p><label for="ranking-sort">ORDRE DU CLASSEMENT</label><select id="ranking-sort"><option value="desc">Du plus cité au moins cité</option><option value="asc">Du moins cité au plus cité (dans ce rapport)</option></select><p class="hint">Le tri inverse concerne uniquement les articles de ce rapport limité : ce n’est pas la liste des articles les moins cités de tout Wikipédia.</p><div class="table-scroll"><table class="ranking-table"><thead><tr><th scope="col">Rang</th><th scope="col">Article</th><th scope="col">Liens entrants</th></tr></thead><tbody id="ranking-rows"></tbody></table></div><button id="ranking-more" class="more">Afficher plus</button>';
  $('ranking-info').textContent=report.pages.length.toLocaleString('fr-FR')+' articles dans le rapport de Wikipédia ('+languages[language]+').'+(report.timestamp?' Rapport du '+new Date(report.timestamp).toLocaleDateString('fr-FR')+'.':'');
+ if(rare){$('result').querySelector('h2').textContent='Les plus rares — articles orphelins';$('result').querySelector('.hint').textContent='Tous ces articles sont ex æquo : aucun lien entrant selon le rapport Lonelypages, à la date indiquée. Liste limitée à 5 000 résultats, triée alphabétiquement. Les liens peuvent avoir changé depuis le rapport.';$('ranking-sort').hidden=true;$('result').querySelector('label').hidden=true;}
  let shown=0;const ranks=new Map(report.pages.map((p,i)=>[p.title,i+1]));
- function render(reset=false){if(reset){shown=0;$('ranking-rows').replaceChildren();}const sorted=$('ranking-sort').value==='asc'?[...report.pages].reverse():report.pages;const batch=sorted.slice(shown,shown+50);$('ranking-rows').insertAdjacentHTML('beforeend',batch.map(p=>'<tr><td>'+ranks.get(p.title)+'</td><td>'+link(p.title)+'</td><td>'+p.count.toLocaleString('fr-FR')+'</td></tr>').join(''));shown+=batch.length;$('ranking-more').hidden=shown>=sorted.length;$('ranking-more').textContent='Afficher plus ('+shown+' / '+sorted.length+')';}
+ function render(reset=false){if(reset){shown=0;$('ranking-rows').replaceChildren();}const sorted=$('ranking-sort').value==='asc'?[...report.pages].reverse():report.pages;const batch=sorted.slice(shown,shown+50);$('ranking-rows').insertAdjacentHTML('beforeend',batch.map(p=>'<tr><td>'+(rare?'Ex æquo':ranks.get(p.title))+'</td><td>'+link(p.title)+'</td><td>'+p.count.toLocaleString('fr-FR')+'</td></tr>').join(''));shown+=batch.length;$('ranking-more').hidden=shown>=sorted.length;$('ranking-more').textContent='Afficher plus ('+shown+' / '+sorted.length+')';}
  $('ranking-sort').onchange=()=>render(true);$('ranking-more').onclick=()=>render();render();
  }catch(error){fail(error,id);}finally{finish(id);}
 };
+
+$('ranking-kind').onchange=()=>$('load-ranking').click();

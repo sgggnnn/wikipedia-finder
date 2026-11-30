@@ -44,3 +44,8 @@ test('classement paginé : articles uniquement, tri et date du rapport',async()=
  const replies=[{continue:{qpoffset:500,continue:'-||'},query:{querypage:{cachedtimestamp:'2026-11-24T00:00:00Z',results:[{ns:4,title:'Projet',value:'99'},{ns:0,title:'B',value:'10'}]}}},{query:{querypage:{results:[{ns:0,title:'A',value:'20'}]}}}];
  const wiki=new Wiki({fetcher:async()=>({ok:true,json:async()=>replies.shift()})});const report=await wiki.ranking();assert.deepEqual(report.pages,[{title:'A',count:20},{title:'B',count:10}]);assert.equal(report.timestamp,'2026-11-24T00:00:00Z');
 });
+
+test('rareté : les valeurs du rapport sont des positions, pas des liens entrants',async()=>{
+ let requested;const wiki=new Wiki({fetcher:async url=>{requested=new URL(url).searchParams.get('qppage');return {ok:true,json:async()=>({query:{querypage:{results:[{ns:0,title:'Orphelin',value:'42'}]}}})};}});
+ const report=await wiki.ranking(()=>{},'Lonelypages');assert.equal(requested,'Lonelypages');assert.equal(report.pages[0].count,0);
+});
