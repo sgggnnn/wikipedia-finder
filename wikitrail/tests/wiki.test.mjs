@@ -29,3 +29,13 @@ test('limites, annulation et URL française',async()=>{
  await assert.rejects(new Wiki({maxRequests:0}).incoming('A'),LimitError);
  const c=new AbortController();c.abort();await assert.rejects(new Wiki({signal:c.signal}).outgoing('A'),{name:'AbortError'});
 });
+
+test('langue : URL, API et validation cohérentes',async()=>{
+ const {articleUrl}=await import('../dist/wiki.js');
+ assert.equal(articleTitle('https://en.wikipedia.org/wiki/Video_game','en'),'Video game');
+ assert.throws(()=>articleTitle('https://fr.wikipedia.org/wiki/Paris','en'));
+ assert.equal(articleUrl('Video game','en'),'https://en.wikipedia.org/wiki/Video_game');
+ assert.throws(()=>new Wiki({language:'invalid.example'}));
+ let host;const wiki=new Wiki({language:'ja',fetcher:async url=>{host=new URL(url).hostname;return {ok:true,json:async()=>({query:{random:[{title:'A'},{title:'B'}]}})};}});
+ await wiki.random();assert.equal(host,'ja.wikipedia.org');
+});

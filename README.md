@@ -1,6 +1,6 @@
 # WikiTrail
 
-Site en français pour explorer les liens de Wikipédia et préparer les speedruns.
+Interface en français avec 27 éditions de Wikipédia au choix pour explorer les liens de Wikipédia et préparer les speedruns.
 
 Le code de l’application est dans `wikitrail/`. Aucune clé API, aucun compte utilisateur et aucune dépendance npm ne sont nécessaires.
 
@@ -16,6 +16,9 @@ npm start
 Ouvrir http://127.0.0.1:3000. Pour les tests : `npm test` dans le même dossier.
 
 ## Fonctionnalités
+
+- Choix de 27 langues Wikipédia, mémorisé dans le navigateur. Toutes les recherches et les liens utilisent l’édition choisie.
+- Mode clair/sombre mémorisé, avec préférence système par défaut.
 
 - Recherche et autocomplétion des articles français, acceptation des URL et résolution des redirections.
 - Tirage de deux articles aléatoires.
