@@ -39,3 +39,8 @@ test('langue : URL, API et validation cohérentes',async()=>{
  let host;const wiki=new Wiki({language:'ja',fetcher:async url=>{host=new URL(url).hostname;return {ok:true,json:async()=>({query:{random:[{title:'A'},{title:'B'}]}})};}});
  await wiki.random();assert.equal(host,'ja.wikipedia.org');
 });
+
+test('classement paginé : articles uniquement, tri et date du rapport',async()=>{
+ const replies=[{continue:{qpoffset:500,continue:'-||'},query:{querypage:{cachedtimestamp:'2026-11-24T00:00:00Z',results:[{ns:4,title:'Projet',value:'99'},{ns:0,title:'B',value:'10'}]}}},{query:{querypage:{results:[{ns:0,title:'A',value:'20'}]}}}];
+ const wiki=new Wiki({fetcher:async()=>({ok:true,json:async()=>replies.shift()})});const report=await wiki.ranking();assert.deepEqual(report.pages,[{title:'A',count:20},{title:'B',count:10}]);assert.equal(report.timestamp,'2026-11-24T00:00:00Z');
+});

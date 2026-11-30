@@ -1,4 +1,4 @@
-import {Wiki,shortestPath,articleUrl,LimitError,languages} from './wiki.js';
+import {Wiki,shortestPath,articleUrl,LimitError,languages} from './wiki.v3.js';
 const $=id=>document.getElementById(id);
 const escape=text=>String(text).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let controller,operation=0;
@@ -6,7 +6,8 @@ const readPreference=key=>{try{return localStorage.getItem(key)}catch{return nul
 const savePreference=(key,value)=>{try{localStorage.setItem(key,value)}catch{}};
 let language=readPreference('wikitrail-language')||'fr';
 if(!Object.hasOwn(languages,language))language='fr';
-for(const [code,name] of Object.entries(languages)){const option=document.createElement('option');option.value=code;option.textContent=name+' ('+code.toUpperCase()+')';$('language').append(option);}
+$('language').replaceChildren();
+for(const [code,name] of Object.entries(languages)){const option=new Option(name+' ('+code.toUpperCase()+')',code);$('language').append(option);}
 $('language').value=language;
 function updateLanguage(){
   $('examples').hidden=language!=='fr';
@@ -19,11 +20,11 @@ $('language').onchange=()=>{stop();language=$('language').value;savePreference('
 updateLanguage();
 function updateTheme(){const dark=document.documentElement.dataset.theme==='dark';$('theme-toggle').textContent=dark?'☀':'☾';$('theme-toggle').setAttribute('aria-pressed',String(dark));$('theme-toggle').setAttribute('aria-label',dark?'Activer le mode clair':'Activer le mode sombre');$('theme-toggle').title=dark?'Mode clair':'Mode sombre';}
 $('theme-toggle').onclick=()=>{document.documentElement.dataset.theme=document.documentElement.dataset.theme==='dark'?'light':'dark';savePreference('wikitrail-theme',document.documentElement.dataset.theme);updateTheme();};
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change',e=>{if(!readPreference('wikitrail-theme')){document.documentElement.dataset.theme=e.matches?'dark':'light';updateTheme();}});
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',e=>{if(!readPreference('wikitrail-theme')){document.documentElement.dataset.theme=e.matches?'dark':'light';updateTheme();}});
 updateTheme();
 function stop(){operation++;controller?.abort();controller=null;for(const id of ['path-submit','links-submit','random'])$(id).disabled=false;}
-function tab(name){stop();$('result').hidden=true;for(const n of ['path','links']){const active=n===name;$(n+'-tab').classList.toggle('active',active);$(n+'-tab').setAttribute('aria-selected',active);$(n+'-tab').tabIndex=active?0:-1;$(n+'-panel').hidden=!active;}}
-for(const n of ['path','links']){$(n+'-tab').onclick=()=>tab(n);$(n+'-tab').onkeydown=e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();const other=n==='path'?'links':'path';tab(other);$(other+'-tab').focus();}};}
+function tab(name){stop();$('result').hidden=true;for(const n of ['path','links','ranking']){const active=n===name;$(n+'-tab').classList.toggle('active',active);$(n+'-tab').setAttribute('aria-selected',active);$(n+'-tab').tabIndex=active?0:-1;$(n+'-panel').hidden=!active;}}
+for(const n of ['path','links','ranking']){$(n+'-tab').onclick=()=>tab(n);$(n+'-tab').onkeydown=e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();const names=['path','links','ranking'];const other=e.key==='Home'?names[0]:e.key==='End'?names[2]:names[(names.indexOf(n)+(e.key==='ArrowLeft'?2:1))%3];tab(other);$(other+'-tab').focus();}};}
 $('swap').onclick=()=>{const a=$('start').value;$('start').value=$('end').value;$('end').value=a;};
 function link(title){return `<a href="${escape(articleUrl(title,language))}" target="_blank" rel="noopener">${escape(title)}</a>`;}
 function begin(message){stop();const id=operation;controller=new AbortController();$('result').hidden=false;$('result').className='result';$('result').innerHTML=`<h2><span class="loading"></span>${escape(message)}</h2><p id="progress">Connexion à Wikipédia…</p><button class="cancel" id="cancel">Annuler</button>`;$('cancel').onclick=()=>{stop();$('result').innerHTML='<h2>Recherche annulée</h2><p>Vous pouvez lancer une nouvelle recherche.</p>';};$('path-submit').disabled=true;$('links-submit').disabled=true;$('random').disabled=true;return {id,wiki:new Wiki({language,signal:controller.signal,progress:({requests})=>{if(id===operation&&$('progress'))$('progress').textContent=`${requests} requêtes à Wikipédia · Recherche en cours…`;}})};}
@@ -41,3 +42,14 @@ for(const name of ['start','end','target']){
   input.onkeydown=e=>{if(e.key==='Escape')close();if(e.key==='ArrowDown'&&!list.hidden){e.preventDefault();list.firstElementChild?.focus();}};
   input.parentElement.addEventListener('focusout',e=>{if(!input.parentElement.contains(e.relatedTarget))close();});
 }
+
+$('load-ranking').onclick=async()=>{
+ const {id,wiki}=begin('Chargement du classement…');
+ try{const report=await wiki.ranking(count=>{if(id===operation&&$('progress'))$('progress').textContent=count.toLocaleString('fr-FR')+' articles récupérés…';});if(id!==operation)return;
+ $('result').innerHTML='<h2>Classement des liens entrants</h2><p id="ranking-info"></p><label for="ranking-sort">ORDRE DU CLASSEMENT</label><select id="ranking-sort"><option value="desc">Du plus cité au moins cité</option><option value="asc">Du moins cité au plus cité (dans ce rapport)</option></select><p class="hint">Le tri inverse concerne uniquement les articles de ce rapport limité : ce n’est pas la liste des articles les moins cités de tout Wikipédia.</p><div class="table-scroll"><table class="ranking-table"><thead><tr><th scope="col">Rang</th><th scope="col">Article</th><th scope="col">Liens entrants</th></tr></thead><tbody id="ranking-rows"></tbody></table></div><button id="ranking-more" class="more">Afficher plus</button>';
+ $('ranking-info').textContent=report.pages.length.toLocaleString('fr-FR')+' articles dans le rapport de Wikipédia ('+languages[language]+').'+(report.timestamp?' Rapport du '+new Date(report.timestamp).toLocaleDateString('fr-FR')+'.':'');
+ let shown=0;const ranks=new Map(report.pages.map((p,i)=>[p.title,i+1]));
+ function render(reset=false){if(reset){shown=0;$('ranking-rows').replaceChildren();}const sorted=$('ranking-sort').value==='asc'?[...report.pages].reverse():report.pages;const batch=sorted.slice(shown,shown+50);$('ranking-rows').insertAdjacentHTML('beforeend',batch.map(p=>'<tr><td>'+ranks.get(p.title)+'</td><td>'+link(p.title)+'</td><td>'+p.count.toLocaleString('fr-FR')+'</td></tr>').join(''));shown+=batch.length;$('ranking-more').hidden=shown>=sorted.length;$('ranking-more').textContent='Afficher plus ('+shown+' / '+sorted.length+')';}
+ $('ranking-sort').onchange=()=>render(true);$('ranking-more').onclick=()=>render();render();
+ }catch(error){fail(error,id);}finally{finish(id);}
+};

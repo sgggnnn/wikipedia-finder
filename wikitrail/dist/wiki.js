@@ -33,6 +33,16 @@ export class Wiki {
     return page.title;
   }
   async suggest(value){const title=articleTitle(value,this.language);if(title.length<2)return [];const d=await this.api({list:'prefixsearch',pssearch:title,psnamespace:'0',pslimit:'6'});return d.query.prefixsearch.map(p=>p.title);}
+  async ranking(onBatch=()=>{}){
+    const pages=new Map();let continuation={},timestamp=null;
+    do{const data=await this.api({list:'querypage',qppage:'Mostlinked',qplimit:'500',...continuation});
+      const report=data.query?.querypage;if(!report)throw new Error('Le classement est indisponible pour cette édition.');
+      timestamp=report.cachedtimestamp||timestamp;
+      for(const page of report.results||[])if(page.ns===0)pages.set(page.title,{title:page.title,count:Number(page.value)});
+      onBatch(pages.size);continuation=data.continue;
+    }while(continuation);
+    return {pages:[...pages.values()].sort((a,b)=>b.count-a.count||a.title.localeCompare(b.title)),timestamp};
+  }
   async random(){const d=await this.api({list:'random',rnnamespace:'0',rnfilterredir:'nonredirects',rnlimit:'2'});return d.query.random.map(p=>p.title);}
   async outgoing(title){
     const links=new Set();let continuation={};
