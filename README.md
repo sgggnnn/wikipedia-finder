@@ -1,5 +1,11 @@
 # WikiTrail
 
+Les options communes à tous les outils excluent les portails et palettes, ou les notes, références et bibliographies. Les préférences sont mémorisées. Le HTML est analysé sans être affiché. Les classes usuelles et les titres de section multilingues sont reconnus ; des balisages particuliers peuvent échapper aux heuristiques. Les infobox et tableaux restent inclus.
+
+Les chemins et le compteur vérifient les liens dans le contenu retenu. Avec des exclusions, les classements deviennent des échantillons explicitement indiqués : 8 articles du rapport initial, au plus 20 pages sources vérifiées par article. Les nombres sont des minimums confirmés, pas des totaux globaux. Zéro ne prouve pas l’absence de tout lien entrant. Un classement global filtré nécessite un index hors ligne.
+
+Les tests utilisent linkedom : lancer `npm ci` puis `npm test` depuis le dossier `wikitrail`. Le site lui-même reste statique et sans dépendance de navigateur supplémentaire.
+
 Interface en français avec 27 éditions de Wikipédia au choix pour explorer les liens de Wikipédia et préparer les speedruns.
 
 Le code de l’application est dans `wikitrail/`. Aucune clé API, aucun compte utilisateur et aucune dépendance npm ne sont nécessaires.

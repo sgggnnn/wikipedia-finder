@@ -1,6 +1,48 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {parseHTML} from 'linkedom';
+import {contentLinkTitles} from '../dist/wiki.js';
 import {Wiki,shortestPath,articleTitle,LimitError} from '../dist/wiki.js';
+const parseDocument=html=>parseHTML('<html><body>'+html+'</body></html>').document;
+const fixture=`<p><a href="/wiki/Corps">Texte</a><a href="/wiki/Commun">Commun</a></p>
+<div class="navbox"><a href="/wiki/Palette">Palette</a></div><div id="bandeau-portail"><a href="/wiki/Portail">Portail</a></div>
+<sup class="reference"><a href="/wiki/Appel">Appel</a></sup><ol class="references"><li><a href="/wiki/Source">Source</a><a href="/wiki/Commun">Commun</a></li></ol>
+<div class="mw-heading"><h2 id="Bibliographie">Bibliographie</h2></div><p><a href="/wiki/Livre">Livre</a></p>
+<div class="mw-heading"><h2 id="Histoire">Histoire</h2></div><p><a href="/wiki/Histoire">Histoire</a><a href="#Section">Ancre</a><a href="https://en.wikipedia.org/wiki/External">Autre édition</a></p>`;
+test('exclusions indépendantes et liens du texte conservés',()=>{
+ const all=contentLinkTitles(fixture,'fr',{},parseDocument);assert.ok(all.includes('Livre'));assert.ok(all.includes('Palette'));
+ const refs=contentLinkTitles(fixture,'fr',{excludeReferences:true},parseDocument);assert.deepEqual(refs,['Corps','Commun','Palette','Portail','Histoire']);
+ const portals=contentLinkTitles(fixture,'fr',{excludePortals:true},parseDocument);assert.ok(!portals.includes('Palette'));assert.ok(!portals.includes('Portail'));assert.ok(portals.includes('Source'));
+ assert.deepEqual(contentLinkTitles(fixture,'fr',{excludePortals:true,excludeReferences:true},parseDocument),['Corps','Commun','Histoire']);
+});
+test('entrants filtrés : contenu, alias et total partiel',async()=>{
+ const progress=[];const wiki=new Wiki({filters:{excludeReferences:true},parseDocument,fetcher:async url=>{
+  const p=new URL(url).searchParams;let data;
+  if(p.get('prop')==='redirects')data={query:{pages:[{redirects:[{title:'Alias'}]}]}};
+  else if(p.get('list')==='backlinks')data={query:{backlinks:[{title:'Source A'},{title:'Source B'},{title:'Source C'}]}};
+  else {const page=p.get('page');data={parse:{text:page==='Source A'?'<p><a href="/wiki/Alias">Alias</a></p>':page==='Source B'?'<ol class="references"><li><a href="/wiki/Cible">Cible</a></li></ol>':'<p><a href="/wiki/Cible">Cible</a></p>'}};}
+  return {ok:true,json:async()=>data};
+ }});
+ assert.deepEqual(await wiki.incoming('Cible',rows=>progress.push(rows.length)),['Source A','Source C']);assert.deepEqual(progress,[1,1,2]);
+ const sample=await wiki.filteredIncoming('Cible',()=>{},1);assert.equal(sample.complete,false);assert.equal(sample.inspected,1);assert.deepEqual(sample.pages,['Source A']);
+});
+test('sortants filtrés : redirections résolues et cache',async()=>{
+ const wiki=new Wiki({filters:{excludePortals:true},parseDocument,fetcher:async url=>{
+ const p=new URL(url).searchParams;const data=p.get('action')==='parse'?{parse:{text:'<p><a href="/wiki/Alias">Lien</a><a href="/wiki/Discussion:X">Discussion</a></p><div class="navbox"><a href="/wiki/Palette">Palette</a></div>'}}:{query:{pages:[{title:'Cible',ns:0},{title:'Discussion:X',ns:1}]}};
+ return {ok:true,json:async()=>data};}});
+ assert.deepEqual(await wiki.outgoing('Départ'),['Cible']);const calls=wiki.requests;await wiki.outgoing('Départ');assert.equal(wiki.requests,calls);
+});
+test('classement filtré : compteurs vérifiés et périmètre échantillon explicite',async()=>{
+ const wiki=new Wiki({filters:{excludeReferences:true},parseDocument,fetcher:async url=>{
+  const p=new URL(url).searchParams;let data;
+  if(p.get('list')==='querypage')data={query:{querypage:{results:[{ns:0,title:'A',value:'99999'},{ns:0,title:'B',value:'88888'}]}}};
+  else if(p.get('prop')==='redirects')data={query:{pages:[{}]}};
+  else if(p.get('list')==='backlinks')data={query:{backlinks:[{title:'Source'}]}};
+  else data={parse:{text:'<p><a href="/wiki/A">A</a></p><div class="reflist"><a href="/wiki/B">B</a></div>'}};
+  return {ok:true,json:async()=>data};
+ }});
+ const report=await wiki.ranking();assert.equal(report.filtered,true);assert.equal(report.sample,true);assert.deepEqual(report.pages.map(p=>[p.title,p.count,p.inspected]),[['A',1,1],['B',0,1]]);
+});
 function graph(edges){return {outgoing:async n=>edges[n]??[],incoming:async n=>Object.keys(edges).filter(p=>edges[p].includes(n))};}
 test('chemin orienté minimum et cas identiques',async()=>{
  const g=graph({A:['B','C'],B:['D'],C:['E'],D:['Z'],E:['F'],F:['Z'],Z:[]});
